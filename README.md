@@ -1,10 +1,10 @@
-# BDH-Official: An Open-Source Implementation of the "Dragon Hatchling" AI
+# BDH-Research-Emergency: Investigating Emergence in Neural Networks
 
 ![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-orange.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 
-This repository contains an open-source project built upon the **official reference implementation** of the **"Dragon Hatchling" (BDH)** AI architecture, released by Pathway Technology, Inc. on their GitHub. This framework provides a professional environment to train, analyze, and explore the fascinating phenomenon of **emergence** in neural networks.
+This repository contains a research project focused on analyzing **emergence** phenomena in neural networks based on the **"Dragon Hatchling" (BDH)** architecture. The project provides tools for training, analyzing, and exploring the fascinating phenomenon of self-organization in language models.
 
 ## Core Idea: Emergence
 
@@ -14,9 +14,8 @@ This implementation allows researchers and enthusiasts to train a 25M parameter 
 
 ## Features
 
--   **Faithful Implementation:** A clean and commented implementation of the `BDHConfig`, `Attention`, and `BDH` classes based on the official source code.
--   **Advanced Training Script:** The `train.py` script uses modern, high-performance techniques including **configurable `torch.compile`**, Automatic Mixed Precision (`bfloat16`/`float16`), and efficient data loading.
--   **Comprehensive Analysis Tools:** Visualization scripts for attention patterns, token embeddings, network structure, and sparsity analysis.
+-   **Advanced Training Pipeline:** The `train.py` script uses modern, high-performance techniques including **configurable `torch.compile`**, Automatic Mixed Precision (`bfloat16`/`float16`), and efficient data loading.
+-   **Comprehensive Analysis Suite:** Visualization scripts for attention patterns, token embeddings, network structure, and sparsity analysis.
 -   **Reproducibility:** The project is structured for easy and reproducible environment setup using `uv`.
 -   **Open-Source:** Licensed under the MIT license, encouraging community contribution and experimentation.
 
@@ -27,8 +26,8 @@ This project uses `uv` for fast and reliable environment management. A GPU is hi
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/takzen/BDH-Official.git
-cd BDH-Official
+git clone https://github.com/your-username/bdh-research-emergency.git
+cd bdh-research-emergency
 ```
 
 ### 2. Install `uv` (if you don't have it)
@@ -276,10 +275,10 @@ Key options include:
 ## Project Structure
 
 ```
-BDH-Official/ 
-├── bdh.py                     # BDH raw
-├── bdh2.py                    # BDH2 model 
-├── bdh3.py                    # BDH3 model 
+bdh-research-emergency/ 
+├── bdh.py                     # BDH model implementation
+├── bdh2.py                    # BDH2 model variant
+├── bdh3.py                    # BDH3 model variant
 ├── train.py                   # Training script
 ├── requirements.txt
 ├── README.md
@@ -293,8 +292,8 @@ BDH-Official/
 ├── results/
 │   ├── generated_texts/       # Generated samples
 │   └── plots/
-|       ├── network_weights_bdh_shakespeare_final.png
-|       ├── sparsity_analysis_final.png
+│       ├── network_weights_bdh_shakespeare_final.png
+│       ├── sparsity_analysis_final.png
 │       ├── attention_analysis/    # Attention visualizations
 │       └── embedding_analysis/    # Embedding visualizations
 └── images/                        # README images
@@ -306,4 +305,4 @@ This project is licensed under the MIT License. See the `LICENSE` file for detai
 
 ## Acknowledgments
 
-Built upon the official "Dragon Hatchling" (BDH) reference implementation by Pathway Technology, Inc.
+This research project explores emergence phenomena using the "Dragon Hatchling" (BDH) architecture concept.
