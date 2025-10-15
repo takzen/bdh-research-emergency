@@ -26,7 +26,7 @@ This project uses `uv` for fast and reliable environment management. A GPU is hi
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-username/bdh-research-emergency.git
+git clone https://github.com/takzen/bdh-research-emergency.git
 cd bdh-research-emergency
 ```
 
