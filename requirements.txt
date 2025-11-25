@@ -1,3 +1,4 @@
+scikit-learn
 # requirements.txt for BDH-Official project
 
 # Add the PyTorch CUDA repository as an additional source.
@@ -13,4 +14,6 @@ matplotlib
 tqdm 
 requests
 numpy
-seaborn 
+seaborn
+datasets>=2.0.0
+scikit-learn>=1.0.0 
