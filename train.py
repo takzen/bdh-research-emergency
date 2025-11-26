@@ -33,7 +33,23 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 dtype = ("bfloat16" if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else "float16")
 ptdtype = {"float32": torch.float32, "bfloat16": torch.bfloat16, "float16": torch.float16}[dtype]
 ctx = (torch.amp.autocast(device_type=device.type, dtype=ptdtype) if "cuda" in str(device) else nullcontext())
-scaler = torch.amp.GradScaler(enabled=(dtype == "float16"))
+
+# Fix for AttributeError on CPU or older PyTorch versions
+if torch.cuda.is_available():
+    try:
+        # Try new PyTorch 2.0+ location
+        scaler = torch.amp.GradScaler(enabled=(dtype == "float16"))
+    except AttributeError:
+        # Fallback for older versions
+        scaler = torch.cuda.amp.GradScaler(enabled=(dtype == "float16"))
+else:
+    # On CPU, GradScaler is generally not needed or a no-op is sufficient
+    # We create a dummy scaler that does nothing
+    class MockScaler:
+        def scale(self, loss): return loss
+        def step(self, optimizer): optimizer.step()
+        def update(self): pass
+    scaler = MockScaler()
 
 # --- Performance Optimizations ---
 torch.manual_seed(1337)
@@ -244,8 +260,8 @@ if __name__ == "__main__":
         n_embd=256,
         n_head=4,
         vocab_size=256,  # Byte-level
-        block_size=BLOCK_SIZE,
         dropout=0.1
+        # block_size removed as it is not in BDHConfig
     )
     
     model = bdh_classifier.BDHClassifier(model_config, num_classes=2).to(device)

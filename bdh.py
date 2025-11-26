@@ -52,7 +52,8 @@ class Attention(torch.nn.Module):
         N = config.mlp_internal_dim_multiplier * D // nh
         
         # Frequencies are stored in a buffer, as they are not trainable parameters
-        self.freqs = torch.nn.Buffer(
+        self.register_buffer(
+            "freqs",
             get_freqs(N, theta=2**16, dtype=torch.float32).view(1, 1, 1, N)
         )
 
