@@ -2,7 +2,7 @@ scikit-learn
 # requirements.txt for BDH-Official project
 
 # Add the PyTorch CUDA repository as an additional source.
---extra-index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://download.pytorch.org/whl/cu121
 
 # We will use the latest compatible versions
 torch
