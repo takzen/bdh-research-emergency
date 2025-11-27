@@ -10,7 +10,7 @@ from tqdm import tqdm
 import os
 
 # --- Configuration ---
-BATCH_SIZE = 32
+BATCH_SIZE = 8
 BLOCK_SIZE = 256
 DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
 MODEL_PATH = "bdh_sst2_best.pth"

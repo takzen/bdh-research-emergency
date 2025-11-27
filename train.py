@@ -17,13 +17,13 @@ import bdh_classifier
 
 # --- Configuration Section ---
 BLOCK_SIZE = 256  # Maximum sequence length
-BATCH_SIZE = 32  # Increased for classification
-MAX_ITERS = 3000
-LEARNING_RATE = 3e-4  # Standard for classification
+BATCH_SIZE = 8  # Increased for classification
+MAX_ITERS = 20000
+LEARNING_RATE = 0.001  # Standard for classification
 WEIGHT_DECAY = 0.1
-LOG_FREQ = 100
-EVAL_FREQ = 200  # Evaluate on validation set every N steps
-CHECKPOINT_FREQ = 1000
+LOG_FREQ = 500
+EVAL_FREQ = 1000  # Evaluate on validation set every N steps
+CHECKPOINT_FREQ = 5000
 
 # Compilation settings
 USE_COMPILE = True
