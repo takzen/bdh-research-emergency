@@ -10,6 +10,7 @@ import argparse
 from tqdm import tqdm
 from datasets import load_dataset
 from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+import tiktoken
 
 # Import model architectures
 import bdh
@@ -67,29 +68,30 @@ print(f"Using device: {device} with dtype: {dtype}")
 
 # --- Data Loading Section ---
 
+# Initialize tokenizer globally
+enc = tiktoken.get_encoding("gpt2")
+
 def encode_text(text, max_length=BLOCK_SIZE):
     """
-    Convert text to byte-level tokens.
-    
-    Args:
-        text: Input text string
-        max_length: Maximum sequence length
-    
-    Returns:
-        Tensor of byte-level token indices
+    Convert text to BPE tokens using tiktoken (GPT-2 encoding).
     """
-    # Encode text to bytes
-    byte_array = bytearray(text.encode('utf-8'))
-    
+    try:
+        # Encode text to tokens
+        ids = enc.encode(text, allowed_special={"<|endoftext|>"})
+    except Exception:
+        # Fallback for empty or weird strings
+        ids = []
+        
     # Truncate if too long
-    if len(byte_array) > max_length:
-        byte_array = byte_array[:max_length]
+    if len(ids) > max_length:
+        ids = ids[:max_length]
     
-    # Pad if too short
-    if len(byte_array) < max_length:
-        byte_array.extend([0] * (max_length - len(byte_array)))
+    # Pad if too short (using 50256 as padding, which is <|endoftext|>)
+    padding_token = 50256 
+    if len(ids) < max_length:
+        ids.extend([padding_token] * (max_length - len(ids)))
     
-    return torch.tensor(byte_array, dtype=torch.long)
+    return torch.tensor(ids, dtype=torch.long)
 
 
 def load_sst2_data():
@@ -114,15 +116,6 @@ def load_sst2_data():
 def get_batch(dataset, batch_size=BATCH_SIZE, indices=None):
     """
     Get a batch of data from the dataset.
-    
-    Args:
-        dataset: HuggingFace dataset
-        batch_size: Number of examples in batch
-        indices: Optional specific indices to sample
-    
-    Returns:
-        inputs: Tensor of shape (batch_size, BLOCK_SIZE)
-        labels: Tensor of shape (batch_size,)
     """
     if indices is None:
         indices = np.random.randint(0, len(dataset), size=batch_size)
@@ -135,7 +128,7 @@ def get_batch(dataset, batch_size=BATCH_SIZE, indices=None):
         text = example["sentence"]
         label = example["label"]
         
-        # Encode text to byte-level tokens
+        # Encode text
         encoded = encode_text(text)
         inputs.append(encoded)
         labels.append(label)
@@ -150,15 +143,6 @@ def get_batch(dataset, batch_size=BATCH_SIZE, indices=None):
 def evaluate(model, dataset, max_batches=None):
     """
     Evaluate the model on a dataset.
-    
-    Args:
-        model: The model to evaluate
-        dataset: Dataset to evaluate on
-        max_batches: Maximum number of batches to evaluate (None for full dataset)
-    
-    Returns:
-        accuracy: Accuracy score
-        loss: Average loss
     """
     model.eval()
     
@@ -202,11 +186,6 @@ def evaluate(model, dataset, max_batches=None):
 def print_sample_predictions(model, dataset, num_samples=5):
     """
     Print sample predictions for inspection.
-    
-    Args:
-        model: The model to use
-        dataset: Dataset to sample from
-        num_samples: Number of samples to show
     """
     model.eval()
     
@@ -268,7 +247,7 @@ if __name__ == "__main__":
     # Update config with command line args
     MAX_ITERS = args.max_iters
     BATCH_SIZE = args.batch_size
-    MAX_LR = args.learning_rate # Override MAX_LR
+    MAX_LR = args.learning_rate
     
     # Load data
     train_dataset, val_dataset = load_sst2_data()
@@ -279,9 +258,8 @@ if __name__ == "__main__":
         n_layer=6,
         n_embd=256,
         n_head=4,
-        vocab_size=256,  # Byte-level
-        dropout=0.1
-        # block_size removed as it is not in BDHConfig
+        vocab_size=50304,  # GPT-2 vocab size (aligned to 64)
+        dropout=0.0        # Disabled dropout for faster learning
     )
     
     model = bdh_classifier.BDHClassifier(model_config, num_classes=2).to(device)
@@ -324,16 +302,11 @@ if __name__ == "__main__":
             inputs, labels = get_batch(train_dataset, batch_size=BATCH_SIZE)
             with ctx:
                 logits, loss = model(inputs, labels)
-                # Scale loss for accumulation
-                loss = loss / GRAD_ACCUM_STEPS
+                loss = loss / GRAD_ACCUM_STEPS # Scale loss
             
-            # Backward pass (accumulate gradients)
             scaler.scale(loss).backward()
-            
-            # Track loss for logging (scale back up for display)
-            loss_acc += loss.item() * GRAD_ACCUM_STEPS
+            loss_acc += loss.item() * GRAD_ACCUM_STEPS # Track scaled-up loss
         
-        # Optimizer step
         scaler.step(optimizer)
         scaler.update()
         optimizer.zero_grad(set_to_none=True)
@@ -344,7 +317,7 @@ if __name__ == "__main__":
         if step > 0 and step % LOG_FREQ == 0:
             avg_loss = loss_acc / loss_steps
             
-            # Calculate training accuracy on LAST batch (approximate)
+            # Calculate training accuracy on LAST batch
             with torch.no_grad():
                 preds = torch.argmax(logits, dim=-1)
                 train_acc = (preds == labels).float().mean().item()
@@ -359,7 +332,6 @@ if __name__ == "__main__":
             val_accuracy, val_loss = evaluate(model, val_dataset)
             print(f"Validation accuracy: {val_accuracy:.4f} | Validation loss: {val_loss:.4f}")
             
-            # Save best model
             if val_accuracy > best_val_accuracy:
                 best_val_accuracy = val_accuracy
                 print(f"New best validation accuracy: {best_val_accuracy:.4f}")
@@ -372,8 +344,6 @@ if __name__ == "__main__":
             print(f"\n--- Saving checkpoint at step {step} ---")
             torch.save(model.state_dict(), f"bdh_sst2_checkpoint_{step}.pth")
             print(f"Model checkpoint saved.")
-            
-            # Show sample predictions
             print_sample_predictions(model, val_dataset, num_samples=3)
             print("-" * 50)
     
@@ -385,13 +355,11 @@ if __name__ == "__main__":
     print("\nRunning final evaluation on full validation set...")
     val_accuracy, val_loss = evaluate(model, val_dataset)
     print(f"Final validation accuracy: {val_accuracy:.4f}")
-    print(f"Final validation loss: {val_loss:.4f}")
     
-    # Detailed evaluation with confusion matrix
+    # Detailed evaluation
     model.eval()
     all_preds = []
     all_labels = []
-    
     num_examples = len(val_dataset)
     num_batches = (num_examples + BATCH_SIZE - 1) // BATCH_SIZE
     
@@ -400,30 +368,21 @@ if __name__ == "__main__":
         start_idx = i * BATCH_SIZE
         end_idx = min(start_idx + BATCH_SIZE, num_examples)
         indices = list(range(start_idx, end_idx))
-        
         inputs, labels = get_batch(val_dataset, batch_size=len(indices), indices=indices)
-        
-        with torch.no_grad():
-            with ctx:
-                logits, _ = model(inputs)
-        
+        with torch.no_grad(), ctx:
+            logits, _ = model(inputs)
         preds = torch.argmax(logits, dim=-1)
         all_preds.extend(preds.cpu().numpy())
         all_labels.extend(labels.cpu().numpy())
     
-    # Print confusion matrix and classification report
     print("\nConfusion Matrix:")
     print(confusion_matrix(all_labels, all_preds))
-    
     print("\nClassification Report:")
     print(classification_report(all_labels, all_preds, target_names=["negative", "positive"]))
     
-    # Show sample predictions
     print_sample_predictions(model, val_dataset, num_samples=10)
     
-    # Save final model
     print(f"\nSaving final model to bdh_sst2_final.pth...")
     torch.save(model.state_dict(), "bdh_sst2_final.pth")
     print("Final model saved successfully.")
-    
     print(f"\nBest validation accuracy achieved: {best_val_accuracy:.4f}")

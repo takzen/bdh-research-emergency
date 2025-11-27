@@ -8,6 +8,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 import os
+import tiktoken
 
 # --- Configuration ---
 BATCH_SIZE = 8
@@ -16,6 +17,9 @@ DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
 MODEL_PATH = "bdh_sst2_best.pth"
 
 print(f"Using device: {DEVICE}")
+
+# Initialize tokenizer globally
+enc = tiktoken.get_encoding("gpt2")
 
 def load_model(model_path, device):
     """Initialize model and load weights."""
@@ -26,8 +30,8 @@ def load_model(model_path, device):
         n_layer=6,
         n_embd=256,
         n_head=4,
-        vocab_size=256,
-        dropout=0.1
+        vocab_size=50304, # Updated to match training
+        dropout=0.0
     )
     model = bdh_classifier.BDHClassifier(config, num_classes=2)
     
@@ -56,16 +60,24 @@ def load_model(model_path, device):
     return model
 
 def encode_text(text, max_length=BLOCK_SIZE):
-    """Convert text to byte-level tokens with padding/truncation."""
-    byte_array = bytearray(text.encode('utf-8'))
+    """Convert text to BPE tokens using tiktoken (GPT-2 encoding)."""
+    try:
+        # Encode text to tokens
+        ids = enc.encode(text, allowed_special={"<|endoftext|>"})
+    except Exception:
+        # Fallback for empty or weird strings
+        ids = []
+        
+    # Truncate if too long
+    if len(ids) > max_length:
+        ids = ids[:max_length]
     
-    if len(byte_array) > max_length:
-        byte_array = byte_array[:max_length]
+    # Pad if too short (using 50256 as padding, which is <|endoftext|>)
+    padding_token = 50256 
+    if len(ids) < max_length:
+        ids.extend([padding_token] * (max_length - len(ids)))
     
-    if len(byte_array) < max_length:
-        byte_array.extend([0] * (max_length - len(byte_array)))
-    
-    return torch.tensor(byte_array, dtype=torch.long)
+    return torch.tensor(ids, dtype=torch.long)
 
 def get_validation_data():
     """Load SST-2 validation set."""
