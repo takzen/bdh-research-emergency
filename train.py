@@ -17,11 +17,18 @@ import bdh_classifier
 
 # --- Configuration Section ---
 BLOCK_SIZE = 256  # Maximum sequence length
-BATCH_SIZE = 8  # Increased for classification
+BATCH_SIZE = 8    # Physical batch size
+GRAD_ACCUM_STEPS = 8  # Effective batch size = 64
 MAX_ITERS = 20000
-LEARNING_RATE = 0.001  # Standard for classification
+
+# Learning Rate Schedule
+MAX_LR = 6e-4
+MIN_LR = 6e-5
+WARMUP_ITERS = 2000
+LR_DECAY_ITERS = 20000
+
 WEIGHT_DECAY = 0.1
-LOG_FREQ = 500
+LOG_FREQ = 200
 EVAL_FREQ = 1000  # Evaluate on validation set every N steps
 CHECKPOINT_FREQ = 5000
 
@@ -233,6 +240,19 @@ def print_sample_predictions(model, dataset, num_samples=5):
     
     model.train()
 
+# Learning Rate Scheduler
+def get_lr(it):
+    # 1) linear warmup for warmup_iters steps
+    if it < WARMUP_ITERS:
+        return MAX_LR * (it + 1) / WARMUP_ITERS
+    # 2) if it > lr_decay_iters, return min learning rate
+    if it > LR_DECAY_ITERS:
+        return MIN_LR
+    # 3) in between, use cosine decay down to min learning rate
+    decay_ratio = (it - WARMUP_ITERS) / (LR_DECAY_ITERS - WARMUP_ITERS)
+    assert 0 <= decay_ratio <= 1
+    coeff = 0.5 * (1.0 + np.cos(np.pi * decay_ratio))
+    return MIN_LR + coeff * (MAX_LR - MIN_LR)
 
 # --- Main Execution ---
 if __name__ == "__main__":
@@ -241,14 +261,14 @@ if __name__ == "__main__":
                         help='Maximum number of training iterations')
     parser.add_argument('--batch_size', type=int, default=BATCH_SIZE,
                         help='Batch size for training')
-    parser.add_argument('--learning_rate', type=float, default=LEARNING_RATE,
+    parser.add_argument('--learning_rate', type=float, default=MAX_LR,
                         help='Learning rate')
     args = parser.parse_args()
     
     # Update config with command line args
     MAX_ITERS = args.max_iters
     BATCH_SIZE = args.batch_size
-    LEARNING_RATE = args.learning_rate
+    MAX_LR = args.learning_rate # Override MAX_LR
     
     # Load data
     train_dataset, val_dataset = load_sst2_data()
@@ -282,11 +302,11 @@ if __name__ == "__main__":
         print("Compilation disabled, running in eager mode.")
     
     # Optimizer
-    optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=MAX_LR, weight_decay=WEIGHT_DECAY)
     
     # Training loop
     print(f"\nStarting training for {MAX_ITERS} iterations...")
-    print(f"Batch size: {BATCH_SIZE}, Learning rate: {LEARNING_RATE}")
+    print(f"Batch size: {BATCH_SIZE} (Accumulated: {BATCH_SIZE*GRAD_ACCUM_STEPS})")
     
     model.train()
     loss_acc = 0.0
@@ -294,31 +314,42 @@ if __name__ == "__main__":
     best_val_accuracy = 0.0
     
     for step in range(MAX_ITERS):
-        # Get batch
-        inputs, labels = get_batch(train_dataset, batch_size=BATCH_SIZE)
+        # Determine learning rate for this step
+        lr = get_lr(step)
+        for param_group in optimizer.param_groups:
+            param_group['lr'] = lr
+            
+        # Gradient Accumulation Loop
+        for micro_step in range(GRAD_ACCUM_STEPS):
+            inputs, labels = get_batch(train_dataset, batch_size=BATCH_SIZE)
+            with ctx:
+                logits, loss = model(inputs, labels)
+                # Scale loss for accumulation
+                loss = loss / GRAD_ACCUM_STEPS
+            
+            # Backward pass (accumulate gradients)
+            scaler.scale(loss).backward()
+            
+            # Track loss for logging (scale back up for display)
+            loss_acc += loss.item() * GRAD_ACCUM_STEPS
         
-        # Forward pass
-        with ctx:
-            logits, loss = model(inputs, labels)
-        
-        # Backward pass
-        loss_acc += loss.item()
-        loss_steps += 1
-        scaler.scale(loss).backward()
+        # Optimizer step
         scaler.step(optimizer)
         scaler.update()
         optimizer.zero_grad(set_to_none=True)
+        
+        loss_steps += 1
         
         # Logging
         if step > 0 and step % LOG_FREQ == 0:
             avg_loss = loss_acc / loss_steps
             
-            # Calculate training accuracy on current batch
+            # Calculate training accuracy on LAST batch (approximate)
             with torch.no_grad():
                 preds = torch.argmax(logits, dim=-1)
                 train_acc = (preds == labels).float().mean().item()
             
-            print(f"Step: {step}/{MAX_ITERS} | loss: {avg_loss:.4f} | train_acc: {train_acc:.4f}")
+            print(f"Step: {step}/{MAX_ITERS} | loss: {avg_loss:.4f} | train_acc: {train_acc:.4f} | lr: {lr:.2e}")
             loss_acc = 0.0
             loss_steps = 0
         
